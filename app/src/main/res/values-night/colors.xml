@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Versión oscura: coincide con BackgroundDark / PrimaryDark -->
+    <color name="window_background">#FF111318</color>
+    <color name="brand_primary">#FFADC6FF</color>
+</resources>

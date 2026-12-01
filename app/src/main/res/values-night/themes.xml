@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Tema de ventana de AppInduztek para modo oscuro (hereda de un tema oscuro) -->
+    <style
+        name="Base.Theme.AppInduztek"
+        parent="android:style/Theme.Material.NoActionBar">
+
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/brand_primary</item>
+        <item name="android:windowBackground">@color/window_background</item>
+
+    </style>
+
+</resources>

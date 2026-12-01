@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!--
+        Tema de ventana de AppInduztek (modo claro).
+        La UI real se pinta con Compose (ui/theme/Theme.kt); este tema solo
+        define lo que se ve antes del primer frame, para que no haya un
+        destello de color distinto al abrir la app.
+    -->
+    <style
+        name="Base.Theme.AppInduztek"
+        parent="android:style/Theme.Material.Light.NoActionBar">
+
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/brand_primary</item>
+        <item name="android:windowBackground">@color/window_background</item>
+
+    </style>
+
+    <!-- Tema principal de la aplicación -->
+    <style
+        name="Theme.AppInduztek"
+        parent="Base.Theme.AppInduztek" />
+
+</resources>

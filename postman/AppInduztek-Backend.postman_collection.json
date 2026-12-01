@@ -1,0 +1,2340 @@
+{
+  "info": {
+    "_postman_id": "5629a5d0-ce84-4901-adba-4cbe41991462",
+    "name": "AppInduztek · Backend Spring Boot",
+    "description": "Pruebas del API REST del backend (`backend/`) que consume la app Android por Retrofit.\n\n### Cómo usarla\n1. Importa `AppInduztek-Backend.postman_collection.json` y `AppInduztek-Local.postman_environment.json`.\n2. Selecciona el entorno **AppInduztek · Local**.\n3. Arranca el backend: `cd backend` y `mvnw.cmd spring-boot:run` (necesita MySQL).\n4. Ejecuta la colección completa con el Collection Runner o:\n   ```\n   newman run postman/AppInduztek-Backend.postman_collection.json -e postman/AppInduztek-Local.postman_environment.json\n   ```\n\n### Orden de ejecución\nLas carpetas están numeradas y comparten variables: `00` valida el login, `01`–`04` hacen CRUD,\ny `05` reproduce el flujo real de sincronización de la app. **Ejecuta siempre la colección completa\no, como mínimo, las carpetas en orden**: las carpetas 02 y 03 se pasan el `pruebaId` / `pruebaUuid`.\n\n### Base de datos\nLa colección **no deja basura**: todo lo que crea lo borra al final (incluido el borrado en cascada\nde las mediciones). Lo único que necesita es el admin sembrado por `data.sql`.\n\n### Emulador Android\nEl emulador ve el backend en `http://10.0.2.2:8080`; cambia `baseUrl` en el entorno si lo ejecutas\ndesde otro sitio.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "adminUsuario",
+      "value": "admin",
+      "type": "string"
+    },
+    {
+      "key": "adminClave",
+      "value": "Admin1234",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 · Estado y autenticación",
+      "description": "Comprueba que el backend está arriba y que el login responde como espera la app Android.",
+      "item": [
+        {
+          "name": "El backend responde (listado de usuarios)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios"
+              ]
+            },
+            "description": "Sirve de \"health check\" y guarda el uuid del admin sembrado por data.sql."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Devuelve un arreglo\", () => pm.expect(pm.response.json()).to.be.an(\"array\"));",
+                  "const usuarios = pm.response.json();",
+                  "const admin = usuarios.find(u => u.usuario === \"admin\");",
+                  "pm.test(\"Existe el admin sembrado en data.sql\", () => pm.expect(admin).to.be.an(\"object\"));",
+                  "pm.test(\"El admin tiene rol Administrador\", () => pm.expect(admin.rol).to.eql(\"Administrador\"));",
+                  "pm.test(\"El admin trae uuid\", () => pm.expect(admin.uuid).to.be.a(\"string\").and.not.empty);",
+                  "if (admin) { pm.collectionVariables.set(\"adminUuid\", admin.uuid); }"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login con credenciales válidas",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuario\": \"{{adminUsuario}}\",\n  \"clave\": \"{{adminClave}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Devuelve el usuario admin\", () => pm.expect(body.usuario).to.eql(\"admin\"));",
+                  "pm.test(\"Devuelve el rol\", () => pm.expect(body.rol).to.eql(\"Administrador\"));",
+                  "pm.test(\"Devuelve el mismo uuid guardado antes\", () => {",
+                  "    pm.expect(body.uuid).to.eql(pm.collectionVariables.get(\"adminUuid\"));",
+                  "});",
+                  "pm.test(\"No expone campos nulos\", () => pm.expect(body.clave).to.be.a(\"string\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login con clave incorrecta → 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuario\": \"{{adminUsuario}}\",\n  \"clave\": \"claveIncorrecta\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401 Unauthorized (lo que trata como error la app)\", () => {",
+                  "    pm.response.to.have.status(401);",
+                  "});",
+                  "pm.test(\"Trae un mensaje de error\", () => {",
+                  "    pm.expect(pm.response.json().message).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login con campos vacíos → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"usuario\": \"\",\n  \"clave\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Formato de error uniforme {timestamp,status,message,errors}\", () => {",
+                  "    pm.expect(body).to.have.all.keys(\"timestamp\", \"status\", \"message\", \"errors\");",
+                  "});",
+                  "pm.test(\"Detalla el campo usuario\", () => {",
+                  "    pm.expect(body.errors).to.have.property(\"usuario\");",
+                  "});",
+                  "pm.test(\"Detalla el campo clave\", () => {",
+                  "    pm.expect(body.errors).to.have.property(\"clave\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "01 · Usuarios",
+      "description": "CRUD completo sobre /api/usuarios más las reglas de unicidad y la preservación del uuid en las actualizaciones.",
+      "item": [
+        {
+          "name": "Crear usuario (POST)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{runUuidUsuario}}\",\n  \"nombre\": \"Tecnico\",\n  \"apellido\": \"De Prueba\",\n  \"usuario\": \"{{runUsuario}}\",\n  \"clave\": \"Clave1234\",\n  \"rol\": \"Tecnico\",\n  \"activo\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const uuid = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "const sufijo = uuid.replace(/-/g, \"\").slice(0, 10);",
+                  "pm.collectionVariables.set(\"runUuidUsuario\", uuid);",
+                  "pm.collectionVariables.set(\"runUsuario\", \"tecnico_\" + sufijo);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Devuelve cabecera Location con el id\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/usuarios/\");",
+                  "});",
+                  "pm.test(\"Respeta el uuid enviado por la app\", () => {",
+                  "    pm.expect(body.uuid).to.eql(pm.collectionVariables.get(\"runUuidUsuario\"));",
+                  "});",
+                  "pm.test(\"Guarda el usuario con el rol pedido\", () => pm.expect(body.rol).to.eql(\"Tecnico\"));",
+                  "pm.collectionVariables.set(\"usuarioId\", body.id);",
+                  "pm.collectionVariables.set(\"usuarioUuid\", body.uuid);",
+                  "pm.collectionVariables.set(\"usuarioNombre\", body.usuario);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Obtener usuario por id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios/{{usuarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios",
+                "{{usuarioId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Es el usuario creado\", () => {",
+                  "    pm.expect(body.id).to.eql(pm.collectionVariables.get(\"usuarioId\"));",
+                  "});",
+                  "pm.test(\"Mantiene el uuid\", () => {",
+                  "    pm.expect(body.uuid).to.eql(pm.collectionVariables.get(\"usuarioUuid\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear usuario duplicado → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{runUuidDuplicado}}\",\n  \"nombre\": \"Otro\",\n  \"usuario\": \"{{usuarioNombre}}\",\n  \"clave\": \"Clave1234\",\n  \"rol\": \"Tecnico\",\n  \"activo\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"runUuidDuplicado\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 Conflict por nombre de usuario repetido\", () => {",
+                  "    pm.response.to.have.status(409);",
+                  "});",
+                  "pm.test(\"Explica el motivo\", () => {",
+                  "    pm.expect(pm.response.json().message).to.include(\"ya existe\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actualizar por id (PUT /{id}) conservando el uuid",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios/{{usuarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios",
+                "{{usuarioId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Nombre Actualizado\",\n  \"apellido\": \"De Prueba\",\n  \"usuario\": \"{{usuarioNombre}}\",\n  \"clave\": \"Clave1234\",\n  \"rol\": \"Tecnico\",\n  \"activo\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Aplica los cambios\", () => {",
+                  "    pm.expect(body.nombre).to.eql(\"Nombre Actualizado\");",
+                  "});",
+                  "pm.test(\"Desactiva la cuenta\", () => pm.expect(body.activo).to.eql(false));",
+                  "pm.test(\"NO pierde el uuid de sincronización\", () => {",
+                  "    pm.expect(body.uuid).to.eql(pm.collectionVariables.get(\"usuarioUuid\"));",
+                  "});",
+                  "pm.test(\"Mismo id, no crea otro registro\", () => {",
+                  "    pm.expect(body.id).to.eql(pm.collectionVariables.get(\"usuarioId\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upsert por uuid (PUT /api/usuarios) actualiza existente",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{usuarioUuid}}\",\n  \"nombre\": \"Nombre Upsert\",\n  \"apellido\": \"De Prueba\",\n  \"usuario\": \"{{usuarioNombre}}\",\n  \"clave\": \"Clave1234\",\n  \"rol\": \"Tecnico\",\n  \"activo\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Es el endpoint que usa SincronizacionRepository al subir datos del teléfono."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Actualiza el registro existente (mismo id)\", () => {",
+                  "    pm.expect(body.id).to.eql(pm.collectionVariables.get(\"usuarioId\"));",
+                  "});",
+                  "pm.test(\"Aplica el nuevo nombre\", () => pm.expect(body.nombre).to.eql(\"Nombre Upsert\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upsert por uuid crea cuando el uuid no existe",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{runUuidUsuario2}}\",\n  \"nombre\": \"Segundo\",\n  \"usuario\": \"{{runUsuario2}}\",\n  \"clave\": \"Clave1234\",\n  \"rol\": \"Tecnico\",\n  \"activo\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const uuid = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "pm.collectionVariables.set(\"runUuidUsuario2\", uuid);",
+                  "pm.collectionVariables.set(\"runUsuario2\", pm.collectionVariables.get(\"usuarioNombre\") + \"_2\");"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Crea un registro distinto\", () => {",
+                  "    pm.expect(body.id).to.not.eql(pm.collectionVariables.get(\"usuarioId\"));",
+                  "});",
+                  "pm.test(\"Con el uuid enviado\", () => {",
+                  "    pm.expect(body.uuid).to.eql(pm.collectionVariables.get(\"runUuidUsuario2\"));",
+                  "});",
+                  "pm.collectionVariables.set(\"usuarioId2\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "El listado no duplica el uuid (idempotencia real)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const usuarios = pm.response.json();",
+                  "const uuid = pm.collectionVariables.get(\"usuarioUuid\");",
+                  "const repetidos = usuarios.filter(u => u.uuid === uuid);",
+                  "pm.test(\"El uuid aparece exactamente una vez\", () => {",
+                  "    pm.expect(repetidos.length).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eliminar usuario (DELETE) → 204",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios/{{usuarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios",
+                "{{usuarioId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 No Content\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eliminar el segundo usuario → 204",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios/{{usuarioId2}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios",
+                "{{usuarioId2}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 No Content\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "El usuario eliminado ya no existe → 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios/{{usuarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios",
+                "{{usuarioId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 Not Found\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Mensaje de recurso no encontrado\", () => {",
+                  "    pm.expect(pm.response.json().message).to.be.a(\"string\").and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 · Pruebas",
+      "description": "CRUD de /api/pruebas, filtros por técnico y estado, cambio de estado y validación de campos obligatorios.",
+      "item": [
+        {
+          "name": "Crear prueba (POST)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{runUuidPrueba}}\",\n  \"cliente\": \"Cliente de Prueba\",\n  \"instalacion\": \"Instalación Norte\",\n  \"ubicacion\": \"Piso 2, sala eléctrica\",\n  \"fecha\": \"2026-11-28\",\n  \"hora\": \"10:30\",\n  \"tecnicoResponsable\": \"{{runTecnico}}\",\n  \"tipoEquipo\": \"Tablero eléctrico\",\n  \"codigoEquipo\": \"{{runCodigoEquipo}}\",\n  \"marcaEquipo\": \"Siemens\",\n  \"modeloEquipo\": \"S7-1200\",\n  \"numeroSerieEquipo\": \"SN-0001\",\n  \"observaciones\": \"Sin novedad\",\n  \"estado\": \"Pendiente\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const uuid = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "const sufijo = uuid.replace(/-/g, \"\").slice(0, 8).toUpperCase();",
+                  "pm.collectionVariables.set(\"runUuidPrueba\", uuid);",
+                  "pm.collectionVariables.set(\"runCodigoEquipo\", \"TB-\" + sufijo);",
+                  "pm.collectionVariables.set(\"runTecnico\", \"Tecnico E2E \" + sufijo);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Devuelve Location\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/pruebas/\");",
+                  "});",
+                  "pm.test(\"Respeta el uuid enviado\", () => {",
+                  "    pm.expect(body.uuid).to.eql(pm.collectionVariables.get(\"runUuidPrueba\"));",
+                  "});",
+                  "pm.test(\"Queda en estado Pendiente\", () => pm.expect(body.estado).to.eql(\"Pendiente\"));",
+                  "pm.collectionVariables.set(\"pruebaId\", body.id);",
+                  "pm.collectionVariables.set(\"pruebaUuid\", body.uuid);",
+                  "pm.collectionVariables.set(\"pruebaTecnico\", body.tecnicoResponsable);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Obtener prueba por id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas/{{pruebaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas",
+                "{{pruebaId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Es la prueba creada\", () => {",
+                  "    pm.expect(body.id).to.eql(pm.collectionVariables.get(\"pruebaId\"));",
+                  "});",
+                  "pm.test(\"Conserva el técnico responsable\", () => {",
+                  "    pm.expect(body.tecnicoResponsable).to.eql(pm.collectionVariables.get(\"pruebaTecnico\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filtrar por técnico (nombre con espacio, URL-encoded)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas/tecnico/{{pruebaTecnicoEnc}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas",
+                "tecnico",
+                "{{pruebaTecnicoEnc}}"
+              ]
+            },
+            "description": "El nombre del técnico lleva un espacio, por eso se envía con encodeURIComponent (igual que hace la app)."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"pruebaTecnicoEnc\", encodeURIComponent(pm.collectionVariables.get(\"pruebaTecnico\") || \"\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const pruebas = pm.response.json();",
+                  "pm.test(\"Devuelve un arreglo\", () => pm.expect(pruebas).to.be.an(\"array\"));",
+                  "pm.test(\"Incluye la prueba creada\", () => {",
+                  "    pm.expect(pruebas.map(p => p.uuid)).to.include(pm.collectionVariables.get(\"pruebaUuid\"));",
+                  "});",
+                  "pm.test(\"Todas son del técnico pedido\", () => {",
+                  "    pm.expect(pruebas.every(p => p.tecnicoResponsable === pm.collectionVariables.get(\"pruebaTecnico\"))).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filtrar por estado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas/estado/Pendiente",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas",
+                "estado",
+                "Pendiente"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const pruebas = pm.response.json();",
+                  "pm.test(\"Incluye la prueba creada\", () => {",
+                  "    pm.expect(pruebas.map(p => p.uuid)).to.include(pm.collectionVariables.get(\"pruebaUuid\"));",
+                  "});",
+                  "pm.test(\"Todas están en estado Pendiente\", () => {",
+                  "    pm.expect(pruebas.every(p => p.estado === \"Pendiente\")).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actualizar prueba por id (PUT /{id})",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas/{{pruebaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas",
+                "{{pruebaId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cliente\": \"Cliente de Prueba\",\n  \"instalacion\": \"Instalación Norte\",\n  \"ubicacion\": \"Piso 2, sala eléctrica\",\n  \"fecha\": \"2026-11-28\",\n  \"hora\": \"11:45\",\n  \"tecnicoResponsable\": \"{{pruebaTecnico}}\",\n  \"tipoEquipo\": \"Tablero eléctrico\",\n  \"codigoEquipo\": \"{{runCodigoEquipo}}\",\n  \"marcaEquipo\": \"Siemens\",\n  \"modeloEquipo\": \"S7-1200\",\n  \"numeroSerieEquipo\": \"SN-0001\",\n  \"observaciones\": \"Observación actualizada\",\n  \"estado\": \"En proceso\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Aplica los cambios\", () => {",
+                  "    pm.expect(body.observaciones).to.eql(\"Observación actualizada\");",
+                  "});",
+                  "pm.test(\"NO pierde el uuid de sincronización\", () => {",
+                  "    pm.expect(body.uuid).to.eql(pm.collectionVariables.get(\"pruebaUuid\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cambiar estado (PUT /{id}/estado?estado=...)",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas/{{pruebaId}}/estado?estado=Completada",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas",
+                "{{pruebaId}}",
+                "estado"
+              ],
+              "query": [
+                {
+                  "key": "estado",
+                  "value": "Completada"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"El estado pasa a Completada\", () => pm.expect(body.estado).to.eql(\"Completada\"));",
+                  "pm.test(\"Mismo registro\", () => {",
+                  "    pm.expect(body.id).to.eql(pm.collectionVariables.get(\"pruebaId\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upsert por uuid (PUT /api/pruebas) actualiza existente",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{pruebaUuid}}\",\n  \"cliente\": \"Cliente de Prueba\",\n  \"instalacion\": \"Instalación Norte\",\n  \"ubicacion\": \"Piso 2, sala eléctrica\",\n  \"fecha\": \"2026-11-28\",\n  \"hora\": \"11:45\",\n  \"tecnicoResponsable\": \"{{pruebaTecnico}}\",\n  \"tipoEquipo\": \"Tablero eléctrico\",\n  \"codigoEquipo\": \"{{runCodigoEquipo}}\",\n  \"marcaEquipo\": \"Siemens\",\n  \"modeloEquipo\": \"S7-1200\",\n  \"numeroSerieEquipo\": \"SN-0001\",\n  \"observaciones\": \"Sin novedad\",\n  \"estado\": \"Completada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Endpoint que usa la app al subir pruebas del teléfono."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"No duplica: devuelve el mismo id\", () => {",
+                  "    pm.expect(body.id).to.eql(pm.collectionVariables.get(\"pruebaId\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validación: falta el cliente → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instalacion\": \"Instalación Sur\",\n  \"ubicacion\": \"Piso 1\",\n  \"fecha\": \"2026-11-28\",\n  \"hora\": \"09:00\",\n  \"tecnicoResponsable\": \"Tecnico\",\n  \"tipoEquipo\": \"Tablero\",\n  \"codigoEquipo\": \"TB-999\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Identifica el campo obligatorio que falta\", () => {",
+                  "    pm.expect(body.errors).to.have.property(\"cliente\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prueba inexistente → 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas/999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas",
+                "999999"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 Not Found\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 · Mediciones",
+      "description": "Mediciones ligadas a la prueba por pruebaUuid (nunca por id, porque los ids difieren entre el teléfono y el servidor) y comprobación del borrado en cascada.",
+      "item": [
+        {
+          "name": "Crear medición ligada por pruebaUuid (POST)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/mediciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mediciones"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{runUuidMedicion}}\",\n  \"pruebaUuid\": \"{{pruebaUuid}}\",\n  \"tipo\": \"Voltaje\",\n  \"valor\": 12.5,\n  \"unidad\": \"V\",\n  \"observaciones\": \"Medición inicial\",\n  \"fotoRuta\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"runUuidMedicion\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Devuelve Location\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/mediciones/\");",
+                  "});",
+                  "pm.test(\"Se enlaza por el uuid de la prueba\", () => {",
+                  "    pm.expect(body.pruebaUuid).to.eql(pm.collectionVariables.get(\"pruebaUuid\"));",
+                  "});",
+                  "pm.test(\"Guarda valor numérico y unidad\", () => {",
+                  "    pm.expect(body.valor).to.eql(12.5);",
+                  "    pm.expect(body.unidad).to.eql(\"V\");",
+                  "});",
+                  "pm.collectionVariables.set(\"medicionId\", body.id);",
+                  "pm.collectionVariables.set(\"medicionUuid\", body.uuid);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Obtener medición por id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/mediciones/{{medicionId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mediciones",
+                "{{medicionId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Es la medición creada\", () => {",
+                  "    pm.expect(pm.response.json().uuid).to.eql(pm.collectionVariables.get(\"medicionUuid\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar mediciones de la prueba (por pruebaUuid)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/mediciones/prueba/{{pruebaUuid}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mediciones",
+                "prueba",
+                "{{pruebaUuid}}"
+              ]
+            },
+            "description": "Consulta que usa la app al bajar datos del servidor."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const mediciones = pm.response.json();",
+                  "pm.test(\"Devuelve un arreglo\", () => pm.expect(mediciones).to.be.an(\"array\"));",
+                  "pm.test(\"Contiene la medición creada\", () => {",
+                  "    pm.expect(mediciones.map(m => m.uuid)).to.include(pm.collectionVariables.get(\"medicionUuid\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar mediciones desde la prueba (por id)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas/{{pruebaId}}/mediciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas",
+                "{{pruebaId}}",
+                "mediciones"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const mediciones = pm.response.json();",
+                  "pm.test(\"Contiene la medición creada\", () => {",
+                  "    pm.expect(mediciones.map(m => m.uuid)).to.include(pm.collectionVariables.get(\"medicionUuid\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Medición con prueba inexistente → 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/mediciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mediciones"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{runUuidHuerfana}}\",\n  \"pruebaUuid\": \"00000000-0000-0000-0000-000000000000\",\n  \"tipo\": \"Corriente\",\n  \"valor\": 3.2,\n  \"unidad\": \"A\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "La app salta estas mediciones al bajar datos; el backend debe rechazarlas."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"runUuidHuerfana\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 Not Found (no se permite huérfana)\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Validación: falta la unidad → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/mediciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mediciones"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{runUuidInvalida}}\",\n  \"pruebaUuid\": \"{{pruebaUuid}}\",\n  \"tipo\": \"Resistencia\",\n  \"valor\": 1.1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"runUuidInvalida\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 Bad Request\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"Señala el campo unidad\", () => {",
+                  "    pm.expect(pm.response.json().errors).to.have.property(\"unidad\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upsert por uuid (PUT /api/mediciones) actualiza existente",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/mediciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mediciones"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{medicionUuid}}\",\n  \"pruebaUuid\": \"{{pruebaUuid}}\",\n  \"tipo\": \"Voltaje\",\n  \"valor\": 13,\n  \"unidad\": \"V\",\n  \"observaciones\": \"Medición corregida\",\n  \"fotoRuta\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"No duplica: mismo id\", () => {",
+                  "    pm.expect(body.id).to.eql(pm.collectionVariables.get(\"medicionId\"));",
+                  "});",
+                  "pm.test(\"Aplica el nuevo valor\", () => pm.expect(body.valor).to.eql(13));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eliminar la prueba (borrado en cascada) → 204",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas/{{pruebaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas",
+                "{{pruebaId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 No Content\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sus mediciones desaparecieron con ella",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/mediciones/prueba/{{pruebaUuid}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mediciones",
+                "prueba",
+                "{{pruebaUuid}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const mediciones = pm.response.json();",
+                  "pm.test(\"Ya no queda ninguna medición de esa prueba\", () => {",
+                  "    pm.expect(mediciones.length).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "La prueba eliminada ya no existe → 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas/{{pruebaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas",
+                "{{pruebaId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 Not Found\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 · Protocolos",
+      "description": "CRUD de /api/protocolos con la regla de unicidad por nombre.",
+      "item": [
+        {
+          "name": "Crear protocolo (POST)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/protocolos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "protocolos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{runUuidProtocolo}}\",\n  \"nombre\": \"{{runNombreProtocolo}}\",\n  \"descripcion\": \"Protocolo de medición de Tablero eléctrico\",\n  \"fechaModificacion\": \"2026-11-28\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const uuid = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "pm.collectionVariables.set(\"runUuidProtocolo\", uuid);",
+                  "pm.collectionVariables.set(\"runNombreProtocolo\", \"Protocolo E2E \" + uuid.replace(/-/g, \"\").slice(0, 8));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 Created\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Devuelve Location\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/api/protocolos/\");",
+                  "});",
+                  "pm.test(\"Respeta el uuid enviado\", () => {",
+                  "    pm.expect(body.uuid).to.eql(pm.collectionVariables.get(\"runUuidProtocolo\"));",
+                  "});",
+                  "pm.collectionVariables.set(\"protocoloId\", body.id);",
+                  "pm.collectionVariables.set(\"protocoloUuid\", body.uuid);",
+                  "pm.collectionVariables.set(\"protocoloNombre\", body.nombre);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Obtener protocolo por id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/protocolos/{{protocoloId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "protocolos",
+                "{{protocoloId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Es el protocolo creado\", () => {",
+                  "    pm.expect(pm.response.json().uuid).to.eql(pm.collectionVariables.get(\"protocoloUuid\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Protocolo duplicado por nombre → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/protocolos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "protocolos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{runUuidProtocoloDup}}\",\n  \"nombre\": \"{{protocoloNombre}}\",\n  \"descripcion\": \"Repetido a propósito\",\n  \"fechaModificacion\": \"2026-11-28\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"runUuidProtocoloDup\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 Conflict\", () => pm.response.to.have.status(409));",
+                  "pm.test(\"Explica el motivo\", () => {",
+                  "    pm.expect(pm.response.json().message).to.include(\"Ya existe\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Upsert por uuid (PUT /api/protocolos) actualiza existente",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/protocolos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "protocolos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{protocoloUuid}}\",\n  \"nombre\": \"{{protocoloNombre}}\",\n  \"descripcion\": \"Descripción actualizada por upsert\",\n  \"fechaModificacion\": \"2026-11-29\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"No duplica: mismo id\", () => {",
+                  "    pm.expect(body.id).to.eql(pm.collectionVariables.get(\"protocoloId\"));",
+                  "});",
+                  "pm.test(\"Aplica la nueva descripción\", () => {",
+                  "    pm.expect(body.descripcion).to.eql(\"Descripción actualizada por upsert\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Actualizar por id (PUT /{id})",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/protocolos/{{protocoloId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "protocolos",
+                "{{protocoloId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"{{protocoloNombre}}\",\n  \"descripcion\": \"Descripción cambiada por id\",\n  \"fechaModificacion\": \"2026-11-30\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Aplica los cambios\", () => {",
+                  "    pm.expect(pm.response.json().descripcion).to.eql(\"Descripción cambiada por id\");",
+                  "});",
+                  "pm.test(\"Conserva el uuid\", () => {",
+                  "    pm.expect(pm.response.json().uuid).to.eql(pm.collectionVariables.get(\"protocoloUuid\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Eliminar protocolo → 204",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/protocolos/{{protocoloId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "protocolos",
+                "{{protocoloId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 No Content\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "El protocolo eliminado ya no existe → 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/protocolos/{{protocoloId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "protocolos",
+                "{{protocoloId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 Not Found\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 · Flujo de sincronización (como la app)",
+      "description": "Reproduce exactamente lo que hace `SincronizacionRepository.sincronizarTodo()`:\n\n1. Sube (PUT por uuid): usuario → prueba → medición → protocolo.\n2. Baja (GET) cada listado del servidor.\n3. Repite la subida para comprobar que es idempotente.\n4. Borra todo lo creado para dejar la base como estaba.",
+      "item": [
+        {
+          "name": "1 · Subir usuario del técnico",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{e2eUsuarioUuid}}\",\n  \"nombre\": \"Tecnico E2E\",\n  \"usuario\": \"{{e2eUsuario}}\",\n  \"clave\": \"Clave1234\",\n  \"rol\": \"Tecnico\",\n  \"activo\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const uuid = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "pm.collectionVariables.set(\"e2eUsuarioUuid\", uuid);",
+                  "pm.collectionVariables.set(\"e2eUsuario\", \"e2e_\" + uuid.replace(/-/g, \"\").slice(0, 10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Subida aceptada (200)\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"El servidor devuelve el uuid del teléfono\", () => {",
+                  "    pm.expect(pm.response.json().uuid).to.eql(pm.collectionVariables.get(\"e2eUsuarioUuid\"));",
+                  "});",
+                  "pm.collectionVariables.set(\"e2eUsuarioId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2 · Subir prueba",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{e2ePruebaUuid}}\",\n  \"cliente\": \"Cliente E2E\",\n  \"instalacion\": \"Instalación E2E\",\n  \"ubicacion\": \"Sala 1\",\n  \"fecha\": \"2026-11-28\",\n  \"hora\": \"08:00\",\n  \"tecnicoResponsable\": \"Tecnico E2E\",\n  \"tipoEquipo\": \"Tablero\",\n  \"codigoEquipo\": \"{{e2eCodigo}}\",\n  \"marcaEquipo\": \"Schneider\",\n  \"modeloEquipo\": \"M1\",\n  \"numeroSerieEquipo\": \"SN-E2E\",\n  \"observaciones\": \"Creado por la colección Postman\",\n  \"estado\": \"Pendiente\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const uuid = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "pm.collectionVariables.set(\"e2ePruebaUuid\", uuid);",
+                  "pm.collectionVariables.set(\"e2eCodigo\", \"E2E-\" + uuid.replace(/-/g, \"\").slice(0, 8).toUpperCase());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Subida aceptada (200)\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"uuid preservado\", () => {",
+                  "    pm.expect(body.uuid).to.eql(pm.collectionVariables.get(\"e2ePruebaUuid\"));",
+                  "});",
+                  "pm.collectionVariables.set(\"e2ePruebaId\", body.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3 · Subir medición de esa prueba",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/mediciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mediciones"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{e2eMedicionUuid}}\",\n  \"pruebaUuid\": \"{{e2ePruebaUuid}}\",\n  \"tipo\": \"Aislamiento\",\n  \"valor\": 500,\n  \"unidad\": \"MΩ\",\n  \"observaciones\": \"Correcto\",\n  \"fotoRuta\": \"/storage/emulated/0/DCIM/foto.jpg\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"e2eMedicionUuid\", pm.variables.replaceIn(\"{{$guid}}\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Subida aceptada (200)\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Enlazada al uuid de su prueba\", () => {",
+                  "    pm.expect(body.pruebaUuid).to.eql(pm.collectionVariables.get(\"e2ePruebaUuid\"));",
+                  "});",
+                  "pm.test(\"Guarda la ruta de la foto tal cual la manda la app\", () => {",
+                  "    pm.expect(body.fotoRuta).to.eql(\"/storage/emulated/0/DCIM/foto.jpg\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4 · Subir protocolo",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/protocolos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "protocolos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{e2eProtocoloUuid}}\",\n  \"nombre\": \"{{e2eProtocoloNombre}}\",\n  \"descripcion\": \"Protocolo creado por la colección Postman\",\n  \"fechaModificacion\": \"2026-11-28\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const uuid = pm.variables.replaceIn(\"{{$guid}}\");",
+                  "pm.collectionVariables.set(\"e2eProtocoloUuid\", uuid);",
+                  "pm.collectionVariables.set(\"e2eProtocoloNombre\", \"Protocolo E2E Sincro \" + uuid.replace(/-/g, \"\").slice(0, 8));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Subida aceptada (200)\", () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set(\"e2eProtocoloId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5 · Bajar usuarios",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"El usuario subido aparece en el servidor\", () => {",
+                  "    const uuids = pm.response.json().map(u => u.uuid);",
+                  "    pm.expect(uuids).to.include(pm.collectionVariables.get(\"e2eUsuarioUuid\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6 · Bajar pruebas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"La prueba subida aparece en el servidor\", () => {",
+                  "    const uuids = pm.response.json().map(p => p.uuid);",
+                  "    pm.expect(uuids).to.include(pm.collectionVariables.get(\"e2ePruebaUuid\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7 · Bajar mediciones de la prueba",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/mediciones/prueba/{{e2ePruebaUuid}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mediciones",
+                "prueba",
+                "{{e2ePruebaUuid}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const mediciones = pm.response.json();",
+                  "pm.test(\"Llega exactamente una medición\", () => pm.expect(mediciones.length).to.eql(1));",
+                  "pm.test(\"La app puede resolver su prueba por uuid\", () => {",
+                  "    pm.expect(mediciones[0].pruebaUuid).to.eql(pm.collectionVariables.get(\"e2ePruebaUuid\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "8 · Bajar protocolos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/protocolos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "protocolos"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"El protocolo subido aparece en el servidor\", () => {",
+                  "    const uuids = pm.response.json().map(p => p.uuid);",
+                  "    pm.expect(uuids).to.include(pm.collectionVariables.get(\"e2eProtocoloUuid\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9 · Volver a subir la prueba (idempotente)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uuid\": \"{{e2ePruebaUuid}}\",\n  \"cliente\": \"Cliente E2E\",\n  \"instalacion\": \"Instalación E2E\",\n  \"ubicacion\": \"Sala 1\",\n  \"fecha\": \"2026-11-28\",\n  \"hora\": \"08:00\",\n  \"tecnicoResponsable\": \"Tecnico E2E\",\n  \"tipoEquipo\": \"Tablero\",\n  \"codigoEquipo\": \"{{e2eCodigo}}\",\n  \"marcaEquipo\": \"Schneider\",\n  \"modeloEquipo\": \"M1\",\n  \"numeroSerieEquipo\": \"SN-E2E\",\n  \"observaciones\": \"Subida repetida por la app\",\n  \"estado\": \"Completada\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"No crea un registro nuevo\", () => {",
+                  "    pm.expect(body.id).to.eql(pm.collectionVariables.get(\"e2ePruebaId\"));",
+                  "});",
+                  "pm.test(\"Refleja el último estado ganador (last-writer-wins)\", () => {",
+                  "    pm.expect(body.estado).to.eql(\"Completada\");",
+                  "    pm.expect(body.observaciones).to.eql(\"Subida repetida por la app\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 · Limpiar: eliminar la prueba (cascada)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/pruebas/{{e2ePruebaId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "pruebas",
+                "{{e2ePruebaId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 No Content\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 · Limpiar: eliminar el usuario",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/usuarios/{{e2eUsuarioId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "usuarios",
+                "{{e2eUsuarioId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 No Content\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12 · Limpiar: eliminar el protocolo",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/protocolos/{{e2eProtocoloId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "protocolos",
+                "{{e2eProtocoloId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 No Content\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13 · Verificar que la limpieza dejó todo vacío",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/mediciones/prueba/{{e2ePruebaUuid}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "mediciones",
+                "prueba",
+                "{{e2ePruebaUuid}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 OK\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"No quedan mediciones huérfanas\", () => {",
+                  "    pm.expect(pm.response.json().length).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
